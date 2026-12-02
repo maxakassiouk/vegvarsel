@@ -28,6 +28,7 @@ from .api import DatexAuthError, DatexClient, DatexError
 from .const import (
     CONF_CORRIDOR,
     CONF_DAYS,
+    CONF_OWNER,
     CONF_POINTS,
     CONF_PREVIEW,
     CONF_SCAN_MINUTES,
@@ -47,6 +48,7 @@ from .const import (
 from .datex import Incident, parse_situations
 from .geo import RouteLine
 from .monitor import Match, RouteConfig, RouteEvent, RouteMonitor, RouteState
+from .owners import owner_device_ids
 from .schedule import Schedule
 
 _LOGGER = logging.getLogger(__name__)
@@ -182,12 +184,20 @@ class VegvarselCoordinator(DataUpdateCoordinator[FeedData]):
             device = registry.async_get_device(identifiers={(DOMAIN, route_id)})
         return device.id if device else None
 
+    def owner(self, route_id: str) -> str | None:
+        subentry = self.config_entry.subentries.get(route_id)
+        return (subentry.data.get(CONF_OWNER) or None) if subentry else None
+
     def _route_payload(self, route_id: str, monitor: RouteMonitor) -> dict[str, Any]:
+        owner = self.owner(route_id)
         return {
             "config_entry_id": self.config_entry.entry_id,
             "route_id": route_id,
             "route": monitor.config.name,
             "device_id": self.device_id(route_id),
+            # whose route it is, and the phones they use the Home Assistant app on
+            "owner_user_id": owner,
+            "owner_device_ids": owner_device_ids(self.hass, owner),
         }
 
     def _fire(self, route_id: str, monitor: RouteMonitor, event: RouteEvent) -> None:

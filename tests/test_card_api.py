@@ -232,6 +232,33 @@ async def test_save_updates_same_subentry(hass: HomeAssistant, hass_ws_client, a
     assert entry.runtime_data.device_id(ROUTE_ID) == device_before
 
 
+async def test_new_route_from_card_is_the_savers(hass: HomeAssistant, hass_ws_client, aioclient_mock, hass_admin_user) -> None:
+    aioclient_mock.get(DATEX_SITUATION_URL, text=feed_without())
+    entry = mock_entry()
+    await _setup(hass, entry)
+    msg = await _ws(hass_ws_client, hass, _save_msg())
+    assert entry.subentries[msg["result"]["route_id"]].data["owner"] == hass_admin_user.id
+
+
+async def test_editing_keeps_or_changes_the_owner(hass: HomeAssistant, hass_ws_client, aioclient_mock) -> None:
+    aioclient_mock.get(DATEX_SITUATION_URL, text=feed_without())
+    entry = mock_entry(owner="user_dad")
+    await _setup(hass, entry)
+    await _ws(hass_ws_client, hass, _save_msg(route_id=ROUTE_ID))
+    assert entry.subentries[ROUTE_ID].data["owner"] == "user_dad"  # an admin editing it does not take it over
+    await hass.async_block_till_done()
+    await _ws(hass_ws_client, hass, _save_msg(route_id=ROUTE_ID, owner=None))
+    assert entry.subentries[ROUTE_ID].data["owner"] is None
+
+
+async def test_routes_lists_owner_and_people(hass: HomeAssistant, hass_ws_client, aioclient_mock, hass_admin_user) -> None:
+    aioclient_mock.get(DATEX_SITUATION_URL, text=feed_without())
+    await _setup(hass, mock_entry(owner=hass_admin_user.id))
+    msg = await _ws(hass_ws_client, hass, {"type": "vegvarsel/routes"})
+    assert msg["result"]["routes"][0]["owner"] == hass_admin_user.id
+    assert hass_admin_user.id in [p["id"] for p in msg["result"]["people"]]
+
+
 async def test_save_rejects_bad_window(hass: HomeAssistant, hass_ws_client, aioclient_mock) -> None:
     aioclient_mock.get(DATEX_SITUATION_URL, text=feed_without())
     entry = mock_entry()
@@ -357,4 +384,4 @@ async def test_routes_says_starting_while_vegvarsel_sets_up(hass: HomeAssistant,
     entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
     assert await async_setup_component(hass, "vegvarsel", {})
     msg = await _ws(hass_ws_client, hass, {"type": "vegvarsel/routes"})
-    assert msg["success"] and msg["result"] == {"routes": [], "starting": True}
+    assert msg["success"] and msg["result"]["routes"] == [] and msg["result"]["starting"] is True

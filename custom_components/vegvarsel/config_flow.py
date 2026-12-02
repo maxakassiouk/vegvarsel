@@ -44,6 +44,7 @@ from .const import (
     CONF_DESTINATION,
     CONF_DISTANCE,
     CONF_DURATION,
+    CONF_OWNER,
     CONF_POINTS,
     CONF_PREVIEW,
     CONF_SCAN_MINUTES,
@@ -60,6 +61,7 @@ from .const import (
     MIN_SCAN_MINUTES,
     SUBENTRY_ROUTE,
 )
+from .owners import EVERYONE, async_owner_options, clean_owner, request_user_id
 from .route_data import clean_settings, route_line
 from .schedule import WEEKDAYS
 
@@ -184,9 +186,12 @@ class VegvarselOptionsFlow(OptionsFlow):
 # --- routes -------------------------------------------------------------------
 
 
-def _settings_schema(defaults: Mapping[str, Any]) -> vol.Schema:
+def _settings_schema(defaults: Mapping[str, Any], owners: list[dict[str, str]]) -> vol.Schema:
     return vol.Schema(
         {
+            vol.Required(CONF_OWNER, default=defaults.get(CONF_OWNER) or EVERYONE): SelectSelector(
+                SelectSelectorConfig(options=owners, mode=SelectSelectorMode.DROPDOWN, translation_key="owner")
+            ),
             vol.Required(CONF_CORRIDOR, default=defaults.get(CONF_CORRIDOR, DEFAULT_CORRIDOR)): NumberSelector(
                 NumberSelectorConfig(min=30, max=1000, step=10, mode=NumberSelectorMode.BOX, unit_of_measurement="m")
             ),
@@ -419,11 +424,15 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                         CONF_VIAS: self._vias,
                         **(self._route or {}),
                         **settings,
+                        CONF_OWNER: clean_owner(user_input.get(CONF_OWNER)),
                     },
                 )
+        # Whoever adds a route owns it: their phones get its alerts.
+        owner = request_user_id()
+        schema = _settings_schema({CONF_OWNER: owner}, await async_owner_options(self.hass, owner))
         return self.async_show_form(
             step_id="settings",
-            data_schema=self.add_suggested_values_to_schema(_settings_schema({}), user_input or {}),
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
             errors=errors,
         )
 
@@ -452,6 +461,8 @@ class RouteSubentryFlow(ConfigSubentryFlow):
         if user_input is not None:
             settings, errors = clean_settings(user_input)
             updates: dict[str, Any] = dict(settings)
+            if CONF_OWNER in user_input:
+                updates[CONF_OWNER] = clean_owner(user_input[CONF_OWNER])
             if not errors and user_input.get("recalculate"):
                 data = subentry.data
                 stops = [data[CONF_START], *data.get(CONF_VIAS, []), data[CONF_DESTINATION]]
@@ -474,7 +485,7 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                 )
         schema = vol.Schema(
             {vol.Required(CONF_NAME, default=subentry.title): TextSelector()}
-            | dict(_settings_schema(subentry.data).schema)
+            | dict(_settings_schema(subentry.data, await async_owner_options(self.hass, subentry.data.get(CONF_OWNER))).schema)
             | {vol.Optional("recalculate", default=False): BooleanSelector()}
         )
         return self.async_show_form(step_id="reconfigure_settings", data_schema=schema, errors=errors)

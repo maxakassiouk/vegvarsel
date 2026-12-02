@@ -20,6 +20,7 @@ from .const import (
     CONF_DESTINATION,
     CONF_DISTANCE,
     CONF_DURATION,
+    CONF_OWNER,
     CONF_POINTS,
     CONF_PREVIEW,
     CONF_START,
@@ -34,6 +35,7 @@ from .datex import Incident
 from .geo import RouteLine
 from .geo_location import shown
 from .monitor import Match, RouteConfig, RouteMonitor
+from .owners import async_people, clean_owner
 from .route_data import clean_settings, route_line
 from .schedule import Schedule
 
@@ -88,6 +90,7 @@ def route_info(coordinator: VegvarselCoordinator, route_id: str) -> dict[str, An
         "days": data.get(CONF_DAYS) or [],
         "windows": data.get(CONF_WINDOWS) or [],
         "preview": data.get(CONF_PREVIEW),
+        "owner": data.get(CONF_OWNER) or None,
         "problem": bool(state and state.problem),
         "in_window": bool(state and state.in_window),
         "watching_from": focus[0].isoformat() if focus else None,
@@ -98,8 +101,8 @@ def route_info(coordinator: VegvarselCoordinator, route_id: str) -> dict[str, An
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/routes"})
-@callback
-def ws_routes(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def ws_routes(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     routes = [
         route_info(coordinator, route_id)
         for coordinator in _coordinators(hass)
@@ -107,6 +110,9 @@ def ws_routes(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         if subentry.subentry_type == SUBENTRY_ROUTE and route_id in coordinator.monitors
     ]
     result: dict[str, Any] = {"routes": routes}
+    if connection.user.is_admin:
+        # who a route can belong to, for the route planner (admins only)
+        result["people"] = await async_people(hass)
     # Right after a restart the account is still on its first download:
     # say so, rather than "no routes".
     if any(entry.state is not ConfigEntryState.LOADED for entry in hass.config_entries.async_entries(DOMAIN)) and not routes:
@@ -237,6 +243,9 @@ def _entry_for(hass: HomeAssistant, route_id: str | None, entry_id: str | None) 
         vol.Required("days"): [str],
         vol.Optional("windows", default=list): [str],
         vol.Optional("preview"): vol.Any(None, str),
+        # whose route it is (a user id; None: everyone). Left out: a new route
+        # is the saver's, an edited one keeps its owner.
+        vol.Optional("owner"): vol.Any(None, str),
     }
 )
 @websocket_api.require_admin
@@ -270,6 +279,12 @@ async def ws_save_route(hass: HomeAssistant, connection: websocket_api.ActiveCon
         CONF_DURATION: round(msg["duration_s"]),
         **settings,
     }
+    if "owner" in msg:
+        data[CONF_OWNER] = clean_owner(msg["owner"])
+    elif route_id:
+        data[CONF_OWNER] = entry.subentries[route_id].data.get(CONF_OWNER)
+    else:
+        data[CONF_OWNER] = connection.user.id
     if route_id:
         subentry = entry.subentries[route_id]
         hass.config_entries.async_update_subentry(entry, subentry, title=msg["name"], data=data)

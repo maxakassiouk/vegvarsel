@@ -129,12 +129,14 @@
           "title": "When do you drive it?",
           "description": "Vegvarsel tells you about what lies over your next trip. Live alerts are sent inside the watch windows, a summary when each window opens, and an optional preview the evening before.",
           "data": {
+            "owner": "Alerts go to",
             "corridor_m": "Corridor",
             "days": "Days",
             "windows": "Watch windows",
             "preview": "Evening preview at"
           },
           "data_description": {
+            "owner": "The person whose route this is. The Route alerts automation sends it only to the phones they use the Home Assistant app on. Choose Everyone to send it to every phone in the automation.",
             "corridor_m": "How far from the route a traffic message may be and still count.",
             "windows": "One window per field, as HH:MM-HH:MM (e.g. 06:30-08:00); use “Add” for another. Start the window when you would want to know before leaving. Leave empty to watch around the clock.",
             "preview": "Leave empty for no evening preview."
@@ -143,6 +145,7 @@
         "reconfigure_settings": {
           "title": "Edit route",
           "data": {
+            "owner": "Alerts go to",
             "name": "Name",
             "corridor_m": "Corridor",
             "days": "Days",
@@ -151,6 +154,7 @@
             "recalculate": "Work the route out again"
           },
           "data_description": {
+            "owner": "The person whose route this is. The Route alerts automation sends it only to the phones they use the Home Assistant app on. Choose Everyone to send it to every phone in the automation.",
             "windows": "One window per field, as HH:MM-HH:MM; use “Add” for another. Leave empty to watch around the clock.",
             "recalculate": "Asks the route planner again with the same start, via points and destination."
           }
@@ -186,6 +190,11 @@
         "fri": "Friday",
         "sat": "Saturday",
         "sun": "Sunday"
+      }
+    },
+    "owner": {
+      "options": {
+        "everyone": "Everyone"
       }
     }
   },

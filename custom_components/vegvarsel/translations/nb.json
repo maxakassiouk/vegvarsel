@@ -129,12 +129,14 @@
           "title": "Når kjører du den?",
           "description": "Vegvarsel varsler om det som berører neste tur. Varsler sendes fortløpende innenfor overvåkingsvinduene, et sammendrag når hvert vindu åpner, og eventuelt et varsel kvelden før.",
           "data": {
+            "owner": "Varsler går til",
             "corridor_m": "Korridor",
             "days": "Dager",
             "windows": "Overvåkingsvinduer",
             "preview": "Kveldsvarsel kl."
           },
           "data_description": {
+            "owner": "Personen som eier ruta. Automasjonen Route alerts sender den bare til telefonene der vedkommende bruker Home Assistant-appen. Velg Alle for å sende den til alle telefonene i automasjonen.",
             "corridor_m": "Hvor langt fra ruten en trafikkmelding kan være og fortsatt telle med.",
             "windows": "Ett vindu per felt, som TT:MM-TT:MM (f.eks. 06:30-08:00); bruk «Legg til» for flere. La vinduet starte når du vil vite det før du drar. La stå tomt for å overvåke hele døgnet.",
             "preview": "La stå tomt for ikke å få kveldsvarsel."
@@ -143,6 +145,7 @@
         "reconfigure_settings": {
           "title": "Endre rute",
           "data": {
+            "owner": "Varsler går til",
             "name": "Navn",
             "corridor_m": "Korridor",
             "days": "Dager",
@@ -151,6 +154,7 @@
             "recalculate": "Regn ut ruten på nytt"
           },
           "data_description": {
+            "owner": "Personen som eier ruta. Automasjonen Route alerts sender den bare til telefonene der vedkommende bruker Home Assistant-appen. Velg Alle for å sende den til alle telefonene i automasjonen.",
             "windows": "Ett vindu per felt, som TT:MM-TT:MM; bruk «Legg til» for flere. La stå tomt for å overvåke hele døgnet.",
             "recalculate": "Spør ruteplanleggeren på nytt med samme start, via-punkter og mål."
           }
@@ -186,6 +190,11 @@
         "fri": "Fredag",
         "sat": "Lørdag",
         "sun": "Søndag"
+      }
+    },
+    "owner": {
+      "options": {
+        "everyone": "Alle"
       }
     }
   },

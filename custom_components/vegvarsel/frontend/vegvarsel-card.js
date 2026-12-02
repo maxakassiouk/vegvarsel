@@ -61,6 +61,9 @@
       preview: "Evening preview",
       preview_hint: "Empty: no preview",
       corridor: "Corridor (m)",
+      owner: "Alerts go to",
+      owner_everyone: "Everyone",
+      owner_hint: "Their phones get this route's alerts.",
       calculate: "Calculate",
       calculating: "Calculating…",
       save: "Save",
@@ -127,6 +130,9 @@
       preview: "Kveldsvarsel",
       preview_hint: "Tomt: ikke noe kveldsvarsel",
       corridor: "Korridor (m)",
+      owner: "Varsler går til",
+      owner_everyone: "Alle",
+      owner_hint: "Telefonene deres får varslene for denne ruten.",
       calculate: "Regn ut",
       calculating: "Regner ut …",
       save: "Lagre",
@@ -474,6 +480,7 @@
         const result = await this._hass.connection.sendMessagePromise({ type: "vegvarsel/routes" });
         this._routes = (result && result.routes) || [];
         this._starting = !!(result && result.starting);
+        this._people = (result && result.people) || [];
         this._error = null;
         clearTimeout(this._startTimer);
         if (this._starting) this._startTimer = setTimeout(() => this._fetch(), 5000);
@@ -751,6 +758,7 @@
             windows: [...(route.windows || [])],
             preview: route.preview ? String(route.preview).slice(0, 5) : "",
             corridor: route.corridor_m || 150,
+            owner: route.owner || "",
             plans: null,
             chosen: 0,
           }
@@ -762,6 +770,8 @@
             windows: ["06:30-08:00"],
             preview: "21:00",
             corridor: 150,
+            // a new route belongs to whoever adds it
+            owner: (hass.user && hass.user.id) || "",
             plans: null,
             chosen: 0,
           };
@@ -830,6 +840,10 @@
       }).join("");
       const dayChips = DAYS.map((d) =>
         `<span class="chip day${p.days.has(d) ? " on" : ""}" data-d="${d}">${esc(t(hass, "day_" + d))}</span>`).join("");
+      const people = [...(this._people || [])];
+      if (p.owner && !people.some((u) => u.id === p.owner)) people.push({ id: p.owner, name: p.owner });
+      const ownerOptions = [{ id: "", name: t(hass, "owner_everyone") }, ...people].map((u) =>
+        `<option value="${esc(u.id)}"${u.id === (p.owner || "") ? " selected" : ""}>${esc(u.name)}</option>`).join("");
       const windowChips = p.windows.map((w, i) =>
         `<span class="chip"><input type="text" class="window" data-i="${i}" value="${esc(w)}" placeholder="06:45-08:15">` +
         `<ha-icon icon="mdi:close" class="drop" data-i="${i}" style="--mdc-icon-size:16px;cursor:pointer"></ha-icon></span>`).join("");
@@ -846,6 +860,8 @@
             <div class="hint">${esc(t(hass, "preview_hint"))}</div></div>
           <div class="field"><label>${esc(t(hass, "corridor"))}</label><input type="number" class="corridor" min="30" max="1000" step="10" value="${esc(p.corridor)}"></div>
         </div>
+        <div class="field"><label>${esc(t(hass, "owner"))}</label><select class="owner">${ownerOptions}</select>
+          <div class="hint">${esc(t(hass, "owner_hint"))}</div></div>
         <div class="options"></div>
         <div class="error" hidden></div>
         <div class="actions" style="padding:8px 0 0">
@@ -889,6 +905,7 @@
       });
       box.querySelector(".preview").addEventListener("input", (ev) => { p.preview = ev.target.value; });
       box.querySelector(".corridor").addEventListener("input", (ev) => { p.corridor = ev.target.value; });
+      box.querySelector(".owner").addEventListener("change", (ev) => { p.owner = ev.target.value; });
       box.querySelector(".calc").addEventListener("click", () => this._calculate());
       box.querySelector(".save").addEventListener("click", () => this._save());
       box.querySelector(".discard").addEventListener("click", () => {
@@ -1121,6 +1138,7 @@
         days: DAYS.filter((d) => p.days.has(d)),
         windows,
         preview: p.preview ? (p.preview.length === 5 ? p.preview + ":00" : p.preview) : null,
+        owner: p.owner || null,
       };
       if (p.route_id) msg.route_id = p.route_id;
       try {

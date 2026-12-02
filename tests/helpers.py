@@ -13,6 +13,7 @@ from custom_components.vegvarsel.const import (
     CONF_CORRIDOR,
     CONF_DAYS,
     CONF_DESTINATION,
+    CONF_OWNER,
     CONF_POINTS,
     CONF_PREVIEW,
     CONF_START,
@@ -58,7 +59,9 @@ def feed_without(*record_ids: str) -> str:
     return text
 
 
-def mock_entry(windows: list[str] | None = None, preview: str | None = "21:00:00") -> MockConfigEntry:
+def mock_entry(
+    windows: list[str] | None = None, preview: str | None = "21:00:00", owner: str | None = None
+) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
         title="Statens vegvesen (user)",
@@ -79,6 +82,7 @@ def mock_entry(windows: list[str] | None = None, preview: str | None = "21:00:00
                     CONF_DAYS: ["mon", "tue", "wed", "thu", "fri"],
                     CONF_WINDOWS: ["06:30-08:00"] if windows is None else windows,
                     CONF_PREVIEW: preview,
+                    **({CONF_OWNER: owner} if owner else {}),
                 },
             )
         ],

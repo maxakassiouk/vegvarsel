@@ -36,6 +36,8 @@ CONF_CORRIDOR = "corridor_m"
 CONF_DAYS = "days"
 CONF_WINDOWS = "windows"
 CONF_PREVIEW = "preview"
+# The Home Assistant user the route belongs to: its alerts go to their phones.
+CONF_OWNER = "owner"
 DEFAULT_CORRIDOR = 150
 MAX_VIAS = 5
 

@@ -12,6 +12,8 @@ blueprint:
 
     The route's own days, watch windows and evening preview decide when anything is sent - edit them under Settings → Devices & services → Vegvarsel.
 
+    **Who gets what**: a route belongs to the person who added it, and goes only to the phones they use the Home Assistant app on. One automation can serve the whole household. Change a route's owner under its **Alerts go to** setting.
+
     <details>
     <summary><b>Template variables</b></summary>
 
@@ -20,6 +22,8 @@ blueprint:
     A single incident: `summary`, `kind` (`closed`, `accident`, `convoy`, `obstruction`, `traffic`, `restriction`, `roadworks`, `conditions`, `info`), `kind_name`, `road`, `description`, `distance_km` (along the route), `start`, `end`, `applies_now`, `latitude`, `longitude`, `id`.
 
     A digest: `reason` (`window_start` or `evening_preview`), `count`, `incidents` (a list of the above), `summary` (one line per incident).
+
+    Whose route it is: `owner_user_id`, and `owner_device_ids` (their Home Assistant app devices).
     </details>
   domain: automation
   source_url: https://github.com/maxakassiouk/vegvarsel/blob/main/custom_components/vegvarsel/blueprints/automation/vegvarsel/route_alerts.yaml
@@ -97,12 +101,19 @@ blueprint:
       input:
         notify_devices:
           name: Devices running the Home Assistant app
+          description: Leave empty to send each route to its owner's phones, whichever they are.
           default: []
           selector:
             device:
               multiple: true
               filter:
                 integration: mobile_app
+        only_owner:
+          name: Send each route only to its owner's phones
+          description: A route goes to the phones of the person who added it (the route's "Alerts go to" setting), not to everyone's. Routes set to Everyone, and older routes nobody owns yet, go to every phone above.
+          default: true
+          selector:
+            boolean: {}
         critical_closures:
           name: Critical alert for closures and accidents
           description: Breaks through silent mode / Do Not Disturb (iOS critical alert, Android high priority alarm stream).
@@ -153,11 +164,20 @@ variables:
   in_all_clear: !input send_all_clear
   in_critical: !input critical_closures
   in_bell: !input show_in_notifications
+  in_devices: !input notify_devices
+  in_only_owner: !input only_owner
 
   type: "{{ trigger.id }}"
   d: "{{ trigger.event.data }}"
   route: "{{ d.route }}"
   route_ok: "{{ not in_routes or d.device_id in in_routes }}"
+
+  # whose route it is: their phones only, if asked
+  owner: "{{ d.owner_user_id | default(none) }}"
+  owner_devices: "{{ d.owner_device_ids | default([]) }}"
+  recipients: >-
+    {% if in_only_owner and owner %}{{ (in_devices | select('in', owner_devices) | list) if in_devices else owner_devices }}
+    {%- else %}{{ in_devices }}{% endif %}
 
   # a single incident
   id: "{{ d.id | default('') }}"
@@ -208,7 +228,7 @@ conditions:
 
 actions:
   - repeat:
-      for_each: !input notify_devices
+      for_each: "{{ recipients }}"
       sequence:
         - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
           data:

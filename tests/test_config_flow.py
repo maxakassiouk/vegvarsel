@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.vegvarsel.const import (
     CONF_CORRIDOR,
     CONF_DAYS,
+    CONF_OWNER,
     CONF_POINTS,
     CONF_PREVIEW,
     CONF_START,
@@ -238,3 +239,47 @@ async def test_406_every_way_is_cannot_connect(hass: HomeAssistant, aioclient_mo
     )
     assert result["errors"] == {"base": "cannot_connect"}
     assert aioclient_mock.call_count == 3
+
+
+async def test_new_route_belongs_to_whoever_adds_it(hass: HomeAssistant, aioclient_mock, hass_admin_user) -> None:
+    """The settings form starts on the logged-in user; Everyone is stored as no owner."""
+    from homeassistant.helpers.http import current_request
+
+    aioclient_mock.get(OSRM_RE, json=osrm_body())
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_USERNAME: "u", CONF_PASSWORD: "p"}, unique_id="u")
+    entry.add_to_hass(hass)
+    current_request.set({"hass_user": hass_admin_user})  # as during the dialog's web request
+    flows = hass.config_entries.subentries
+    result = await flows.async_init((entry.entry_id, SUBENTRY_ROUTE), context={"source": config_entries.SOURCE_USER})
+    result = await flows.async_configure(result["flow_id"], {"name": "Work"})
+    result = await flows.async_configure(result["flow_id"], {"next_step_id": "start_point"})
+    result = await flows.async_configure(result["flow_id"], {"location": {"latitude": 62.4722, "longitude": 6.1549}})
+    result = await flows.async_configure(result["flow_id"], {"next_step_id": "destination_point"})
+    result = await flows.async_configure(result["flow_id"], {"location": {"latitude": 62.559, "longitude": 6.115}})
+    result = await flows.async_configure(result["flow_id"], {"next_step_id": "review"})
+    result = await flows.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "settings"
+    owner = next(k for k in result["data_schema"].schema if str(k) == CONF_OWNER)
+    assert owner.default() == hass_admin_user.id
+
+    settings = {CONF_CORRIDOR: 150, CONF_DAYS: ["mon"], CONF_WINDOWS: ["06:30-08:00"], CONF_PREVIEW: "21:00:00"}
+    result = await flows.async_configure(result["flow_id"], settings | {CONF_OWNER: hass_admin_user.id})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = entry.subentries.values()
+    assert subentry.data[CONF_OWNER] == hass_admin_user.id
+
+
+async def test_reconfigure_sets_and_clears_owner(hass: HomeAssistant, hass_admin_user) -> None:
+    entry = mock_entry()
+    entry.add_to_hass(hass)
+    flows = hass.config_entries.subentries
+    settings = {"name": "Work", CONF_CORRIDOR: 150, CONF_DAYS: ["mon"], CONF_WINDOWS: [], "recalculate": False}
+    for chosen, stored in ((hass_admin_user.id, hass_admin_user.id), ("everyone", None)):
+        result = await flows.async_init(
+            (entry.entry_id, SUBENTRY_ROUTE),
+            context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": ROUTE_ID},
+        )
+        result = await flows.async_configure(result["flow_id"], {"next_step_id": "reconfigure_settings"})
+        result = await flows.async_configure(result["flow_id"], settings | {CONF_OWNER: chosen})
+        assert result["reason"] == "reconfigure_successful"
+        assert entry.subentries[ROUTE_ID].data[CONF_OWNER] == stored

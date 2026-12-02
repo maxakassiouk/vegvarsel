@@ -63,9 +63,20 @@ need to be included in HACS's default catalog to work as a custom repository.
    - **Via points** (optional): the route is calculated as the fastest drive. If you take a different road, add a point on it. The review step links to the same route on OpenStreetMap so you can check it.
    - **Corridor**: how far from the route a message can be and still count. The default is 150 m.
    - **Days**, **watch windows** (for example `06:30-08:00` and `15:30-17:00`) and an **evening preview** time (for example `21:00`). Start each window when you'd want to know *before leaving*. Leave the windows empty to watch around the clock.
+   - **Alerts go to**: whose route it is. It starts as whoever is adding the route.
 3. Create an automation from the **Vegvarsel - Route alerts** blueprint (it's installed automatically). Pick your phone and you're done.
 
 Add as many routes as you like. They all share one download of the feed.
+
+### Several people, one Home Assistant
+
+Each route belongs to the person who added it, and its alerts go only to the phones where that person uses the Home Assistant app. If your dad adds "Til jobb sentrum", he gets its alerts and you don't, and the other way round for your routes. You don't need to change the automation when someone adds a route.
+
+- One automation can serve the whole household. Leave **Phones** empty and each route goes to its owner's phones. Or list everyone's phones: each route still goes only to its owner's.
+- To change whose route it is, edit the route (in the card, or under *Settings → Devices & services → Vegvarsel*) and set **Alerts go to**. **Everyone** sends it to every phone in the automation.
+- Routes added before this feature have no owner, so they go to everyone until you set **Alerts go to** on each one once.
+- This works when each person logs in to the Home Assistant app with their own user. If the whole family shares one login, Home Assistant can't tell the phones apart.
+- To go back to the old behaviour, turn off **Send each route only to its owner's phones** in the automation.
 
 ## The dashboard card
 
@@ -82,7 +93,7 @@ Administrators also get **Edit route** and **+ New route**, which open a route p
 
 1. **From**, **To** and any **stops** between. Type an address or place (suggestions from Kartverket as you type), or pick a zone, a person or the centre of the map. Swap the ends with ⇅.
 2. **Calculate** draws the route and the traffic messages on it for the next two weeks. Between two places you also get OSRM's alternative routes; click one to choose it.
-3. Set the name, days, watch windows, evening preview and corridor, then **Save**. Editing keeps it the same route, so automations pointing at it keep working.
+3. Set the name, days, watch windows, evening preview, corridor and who the alerts go to, then **Save**. Editing keeps it the same route, so automations pointing at it keep working.
 
 Card options (all in the visual editor): `route_id` (which route; default the first), `title`, `map_height` (px, default 320), `show_list`, `show_google`, `landscape` (map beside the list on wide cards).
 
@@ -128,6 +139,8 @@ When your real access arrives, delete the demo entry and add Vegvarsel again wit
 | `vegvarsel_incident_updated` | It got worse, for example from roadworks to road closed |
 | `vegvarsel_incident_cleared` | It's gone |
 | `vegvarsel_digest` | `reason: window_start` when a window opens; `reason: evening_preview` the evening before |
+
+Every event has `owner_user_id` (whose route it is, or `null`) and `owner_device_ids` (the Home Assistant app devices that person is signed in on).
 
 An incident's data includes `route`, `device_id`, `kind` (`closed`, `accident`, `convoy`, `obstruction`, `traffic`, `restriction`, `roadworks`, `conditions`, `info`), `kind_name`, `summary`, `road`, `description`, `distance_km`, `start`, `end`, `applies_now`, `latitude` and `longitude`. A digest has `count` and `incidents` (a list of those).
 
