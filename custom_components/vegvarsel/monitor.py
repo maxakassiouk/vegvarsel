@@ -21,6 +21,16 @@ from .schedule import Interval, Schedule
 # Kinds a "next planned closure" looks for.
 CLOSURE_KINDS = frozenset({"closed", "convoy"})
 
+# A message drawn along its road (the road database's own line) is on the
+# route only where that line runs along the route: within this many metres -
+# the route and the message trace the same road, from different maps - and
+# for at least SHARED_M of it, or half of it if it is shorter. A road beside
+# the route, a tunnel under it or a road it crosses is then not "on" it,
+# however near. A message that is only a point still counts within the
+# route's corridor.
+ROAD_TOLERANCE_M = 40.0
+SHARED_M = 50.0
+
 
 @dataclass
 class RouteConfig:
@@ -97,9 +107,17 @@ class RouteMonitor:
         # Boxes first: most of a national feed is nowhere near the route, and
         # its stretches are then never turned into points at all.
         margin = corridor + 200
-        near = [s for s in incident.lines if line.overlaps(s.bbox, margin)]
-        if near:
-            along = line.match(near, corridor)
+        for stretch in incident.lines:
+            if not line.overlaps(stretch.bbox, margin):
+                continue
+            if stretch.traced:
+                shared, length, at = line.follow(stretch.points, min(corridor, ROAD_TOLERANCE_M))
+                if at is None or shared < min(SHARED_M, length / 2):
+                    continue
+            else:
+                at = line.match([stretch], corridor)
+            if at is not None and (along is None or at < along):
+                along = at
         self._placed[incident.id] = (incident.version, along)
         return along
 

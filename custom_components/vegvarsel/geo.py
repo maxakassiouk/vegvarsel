@@ -13,6 +13,10 @@ from collections.abc import Iterable, Sequence
 from math import cos, hypot, radians
 
 _M_PER_DEG = 111_320.0
+# A road message's line runs along the route where it is within this many
+# degrees of the route's heading; and it is looked at in pieces this long.
+MAX_ANGLE_DEG = 30.0
+_FOLLOW_STEP_M = 10.0
 # Segments are filed in a grid of this size, in metres, so a point is only
 # measured against the handful of segments near it.
 _CELL_M = 500.0
@@ -59,8 +63,12 @@ class RouteLine:
     def nearest(self, point: LatLon, within: float) -> tuple[float, float] | None:
         """(distance to the route, distance along it) for a point no further
         than `within` metres from the route; None for one further away."""
-        px, py = self._project(point)
-        best: tuple[float, float] | None = None
+        hit = self._nearest(*self._project(point), within)
+        return (hit[0], hit[1]) if hit else None
+
+    def _nearest(self, px: float, py: float, within: float) -> tuple[float, float, int] | None:
+        """(distance, along, segment index) of the nearest route segment."""
+        best: tuple[float, float, int] | None = None
         seen: set[int] = set()
         for cell in _cells_over(px - within, py - within, px + within, py + within):
             for i in self._cells.get(cell, ()):
@@ -70,8 +78,43 @@ class RouteLine:
                 (ax, ay), (bx, by) = self._xy[i], self._xy[i + 1]
                 dist, t = _point_segment(px, py, ax, ay, bx, by)
                 if dist <= within and (best is None or dist < best[0]):
-                    best = (dist, self._along[i] + t * (self._along[i + 1] - self._along[i]))
+                    best = (dist, self._along[i] + t * (self._along[i + 1] - self._along[i]), i)
         return best
+
+    def follow(
+        self, road: Sequence[LatLon], within: float, max_angle: float = MAX_ANGLE_DEG
+    ) -> tuple[float, float, float | None]:
+        """How much of a stretch of road runs along the route.
+
+        Returns (metres of it that run along the route, its whole length,
+        where along the route that shared part begins). A piece runs along
+        the route if it lies within `within` metres of it and heads the same
+        way, either direction - so the road the route drives counts, but not
+        a parallel road beside it, a tunnel under it or a road it crosses.
+        """
+        xy = [self._project(p) for p in road]
+        cos_max = cos(radians(max_angle))
+        shared = total = 0.0
+        first: float | None = None
+        for (ax, ay), (bx, by) in zip(xy, xy[1:], strict=False):
+            seg = hypot(bx - ax, by - ay)
+            if not seg:
+                continue
+            total += seg
+            n = max(1, round(seg / _FOLLOW_STEP_M))
+            for k in range(n):
+                # the middle of each short piece of the segment
+                f = (k + 0.5) / n
+                hit = self._nearest(ax + (bx - ax) * f, ay + (by - ay) * f, within)
+                if hit is None:
+                    continue
+                (rx0, ry0), (rx1, ry1) = self._xy[hit[2]], self._xy[hit[2] + 1]
+                rlen = hypot(rx1 - rx0, ry1 - ry0)
+                if rlen and abs((bx - ax) * (rx1 - rx0) + (by - ay) * (ry1 - ry0)) / (seg * rlen) >= cos_max:
+                    shared += seg / n
+                    if first is None or hit[1] < first:
+                        first = hit[1]
+        return shared, total, first
 
     def match(self, lines: Iterable[Sequence[LatLon]], within: float) -> float | None:
         """Where a located thing first touches the corridor, as distance

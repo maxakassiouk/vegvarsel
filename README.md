@@ -61,7 +61,7 @@ need to be included in HACS's default catalog to work as a custom repository.
    - **Name**, for example "Til jobb".
    - **Start** and **destination**: a zone (such as *Home*) or a point on the map.
    - **Via points** (optional): the route is calculated as the fastest drive. If you take a different road, add a point on it. The review step links to the same route on OpenStreetMap so you can check it.
-   - **Corridor**: how far from the route a message can be and still count. The default is 150 m.
+   - **Corridor**: how far from the route a message that's only a point can be and still count. The default is 150 m. Messages drawn along a road are matched to the road itself (see *How it works*).
    - **Days**, **watch windows** (for example `06:30-08:00` and `15:30-17:00`) and an **evening preview** time (for example `21:00`). Start each window when you'd want to know *before leaving*. Leave the windows empty to watch around the clock.
    - **Alerts go to**: whose route it is. It starts as whoever is adding the route.
 3. Create an automation from the **Vegvarsel - Route alerts** blueprint (it's installed automatically). Pick your phone and you're done.
@@ -150,7 +150,9 @@ Nothing is fired for incidents that were already there when Home Assistant start
 
 - The integration checks the DATEX II situation feed every 2 minutes; you can change this under the integration's options. It also checks at the exact minute each window opens and at preview time. It only downloads the feed again when it has changed.
 - Each route's line is calculated once, when you set it up, using the public [OSRM](https://project-osrm.org) server (OpenStreetMap data). Your position is never sent anywhere after that.
-- A message counts if any point of its location, including the stretch between its end points, is within the corridor. It also has to apply during the trip being watched. Recurring validity such as "every night 22:00–06:00, Monday to Thursday" is handled.
+- Most messages come with the line of the road they're on. Such a message counts only where that line runs *along* your route: within 40 m of it, in the same direction, for at least 50 m (or half the message, if it's shorter). Roadworks on a parallel road 80 m away, a closed tunnel beside the road you drive, or a road you only cross don't count, however close they are.
+- A message that is only a point (an accident, say), or only two end points, counts if it's within the route's corridor.
+- It also has to apply during the trip being watched. Recurring validity such as "every night 22:00–06:00, Monday to Thursday" is handled.
 
 ## Development
 

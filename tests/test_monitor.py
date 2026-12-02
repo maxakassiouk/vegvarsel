@@ -3,10 +3,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.vegvarsel.datex import parse_situations
+from custom_components.vegvarsel.datex import Incident, Stretch, parse_situations
 from custom_components.vegvarsel.geo import RouteLine
 from custom_components.vegvarsel.monitor import RouteConfig, RouteMonitor
 from custom_components.vegvarsel.schedule import Schedule
+
+from .roads import at as east_north, road
 
 OSLO = ZoneInfo("Europe/Oslo")
 
@@ -113,3 +115,47 @@ def test_always_watched_route(route_points, incidents):
     m.update(without(incidents, "NPRA_SYN_ELL_ACC_1"), at(7, 12, 0))
     events = m.update(incidents, at(7, 12, 0) + timedelta(minutes=2))
     assert [e.type for e in events] == ["new"]
+
+
+# --- messages drawn along their road ---------------------------------------------
+
+STRAIGHT = RouteLine(road((0, 0), (3000, 0)))
+
+
+def _placed(*stretches: Stretch, corridor: float = 150.0) -> float | None:
+    monitor = RouteMonitor(RouteConfig("r", "Straight", STRAIGHT, corridor, Schedule()), OSLO)
+    incident = Incident(
+        id="X_1", situation_id="X", version="1", record_type="MaintenanceWorks", subtypes=[],
+        kind="roadworks", severity=None, description="", road="", places=[], lines=list(stretches),
+    )  # fmt: skip
+    return monitor._along(incident)
+
+
+def test_roadworks_on_the_road_beside_are_not_on_the_route() -> None:
+    assert _placed(Stretch(road((1000, 80), (1600, 80)), traced=True)) is None
+
+
+def test_closed_tunnel_beside_the_route_is_not_on_it() -> None:
+    """A tunnel 120 m off, whose line meets the route's road only at its far portal."""
+    tunnel = road((800, 120), (1900, 120), (2000, 0), (2030, 0))
+    assert _placed(Stretch(tunnel, traced=True)) is None
+
+
+def test_roadworks_on_the_route_are() -> None:
+    along = _placed(Stretch(road((1000, 5), (1600, 5)), traced=True))
+    assert along is not None and abs(along - 1000) < 15
+
+
+def test_short_roadworks_on_the_route_are() -> None:
+    along = _placed(Stretch(road((1000, 5), (1030, 5), step=10), traced=True))
+    assert along is not None
+
+
+def test_a_point_still_counts_within_the_corridor() -> None:
+    """A point (an accident) says where, not which road: the corridor decides."""
+    assert _placed(Stretch([east_north(1200, 80)])) is not None
+    assert _placed(Stretch([east_north(1200, 200)])) is None
+
+
+def test_two_ends_joined_straight_use_the_corridor() -> None:
+    assert _placed(Stretch([east_north(1000, 80), east_north(1600, 80)])) is not None

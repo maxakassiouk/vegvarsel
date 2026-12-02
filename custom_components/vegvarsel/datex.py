@@ -266,13 +266,20 @@ class Stretch:
     latitude/longitude when something asks for its points: of the 150 000
     points in a national feed, only the few near a route ever are. Its box is
     worked out at once from the corners, which is all the first check needs.
+
+    `traced` is a line that follows the road itself (GML from the road
+    database), as opposed to a point, or two end points joined straight:
+    only a traced line can say which road it is on, not just where.
     """
 
-    __slots__ = ("_points", "_utm", "bbox")
+    __slots__ = ("_points", "_utm", "bbox", "traced")
 
-    def __init__(self, points: list[LatLon] | None = None, utm: list[tuple[float, float]] | None = None) -> None:
+    def __init__(
+        self, points: list[LatLon] | None = None, utm: list[tuple[float, float]] | None = None, traced: bool = False
+    ) -> None:
         self._points = points
         self._utm = utm
+        self.traced = traced and len(points or utm or ()) >= 2
         if points:
             lats = [p[0] for p in points]
             lons = [p[1] for p in points]
@@ -436,8 +443,8 @@ def _pos_list(line: ET.Element) -> Stretch | None:
         return None
     srs = (line.get("srsName") or pos_list.get("srsName") or "").lower()
     if any(code in srs for code in _UTM33) or abs(pairs[0][1]) > 1000:
-        return Stretch(utm=pairs)
-    return Stretch([_lat_lon(a, b) for a, b in pairs])
+        return Stretch(utm=pairs, traced=True)
+    return Stretch([_lat_lon(a, b) for a, b in pairs], traced=True)
 
 
 def _lat_lon_of(node: ET.Element) -> LatLon | None:
