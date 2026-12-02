@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import json
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -8,6 +9,7 @@ from custom_components.vegvarsel.geo import RouteLine
 from custom_components.vegvarsel.monitor import RouteConfig, RouteMonitor
 from custom_components.vegvarsel.schedule import Schedule
 
+from .conftest import FIXTURES
 from .roads import at as east_north, road
 
 OSLO = ZoneInfo("Europe/Oslo")
@@ -159,3 +161,31 @@ def test_a_point_still_counts_within_the_corridor() -> None:
 
 def test_two_ends_joined_straight_use_the_corridor() -> None:
     assert _placed(Stretch([east_north(1000, 80), east_north(1600, 80)])) is not None
+
+
+def test_road_ending_in_a_junction_on_the_route_is_not_on_it() -> None:
+    """Real geometry: Fv6214 Borgundvegen runs beside E136 and ends in a knot
+    of lanes where it meets Nørvegata, which the route drives. The lanes lie
+    near the route for ~47 m of road, but over the same ~24 m of the route."""
+    data = json.loads((FIXTURES / "junction_fv6214.json").read_text(encoding="utf-8"))
+    route = RouteLine([tuple(p) for p in data["route"]])
+    road = [tuple(p) for p in data["fv6214"]]
+    assert route.match([road], 150) is not None  # the corridor alone took it
+    shared, _, _ = route.follow(road, 40)
+    assert shared < 30
+    monitor = RouteMonitor(RouteConfig("r", "Nørvegata", route, 150.0, Schedule()), OSLO)
+    incident = Incident(
+        id="FV6214_1", situation_id="FV6214", version="1", record_type="MaintenanceWorks", subtypes=[],
+        kind="roadworks", severity=None, description="", road="Fv6214", places=[],
+        lines=[Stretch(road, traced=True)],
+    )  # fmt: skip
+    assert monitor._along(incident) is None
+
+
+def test_lanes_side_by_side_count_once() -> None:
+    """Two 40 m lanes side by side at a junction cover 40 m of the route, not 80."""
+    lanes = [road((1000, 6), (1040, 6), step=10), road((1000, 14), (1040, 14), step=10)]
+    shared, length, _ = STRAIGHT.follow([*lanes[0], *reversed(lanes[1])], 40)
+    assert abs(length - 88) < 2  # both lanes and the 8 m between them
+    assert abs(shared - 40) < 2
+    assert _placed(Stretch([*lanes[0], *reversed(lanes[1])], traced=True)) is None

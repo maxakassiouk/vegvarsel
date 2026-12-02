@@ -17,6 +17,8 @@ _M_PER_DEG = 111_320.0
 # degrees of the route's heading; and it is looked at in pieces this long.
 MAX_ANGLE_DEG = 30.0
 _FOLLOW_STEP_M = 10.0
+# Stretches of the route this close together count as one.
+_JOIN_GAP_M = 2.0
 # Segments are filed in a grid of this size, in metres, so a point is only
 # measured against the handful of segments near it.
 _CELL_M = 500.0
@@ -84,18 +86,23 @@ class RouteLine:
     def follow(
         self, road: Sequence[LatLon], within: float, max_angle: float = MAX_ANGLE_DEG
     ) -> tuple[float, float, float | None]:
-        """How much of a stretch of road runs along the route.
+        """How much of the route a stretch of road runs along.
 
-        Returns (metres of it that run along the route, its whole length,
-        where along the route that shared part begins). A piece runs along
-        the route if it lies within `within` metres of it and heads the same
-        way, either direction - so the road the route drives counts, but not
-        a parallel road beside it, a tunnel under it or a road it crosses.
+        Returns (metres of the route it runs along, its own whole length,
+        where along the route that shared part begins). A piece of it runs
+        along the route if it lies within `within` metres of it and heads the
+        same way, either direction - so the road the route drives counts, but
+        not a parallel road beside it, a tunnel under it or a road it crosses.
+
+        The shared part is measured on the route, not on the road: a road
+        that ends in a tangle of lanes at a junction the route passes has
+        pieces lying near the route every which way, but they all fall on the
+        same few metres of it.
         """
         xy = [self._project(p) for p in road]
         cos_max = cos(radians(max_angle))
-        shared = total = 0.0
-        first: float | None = None
+        total = 0.0
+        covered: list[tuple[float, float]] = []  # stretches of the route, as along-from/to
         for (ax, ay), (bx, by) in zip(xy, xy[1:], strict=False):
             seg = hypot(bx - ax, by - ay)
             if not seg:
@@ -103,18 +110,35 @@ class RouteLine:
             total += seg
             n = max(1, round(seg / _FOLLOW_STEP_M))
             for k in range(n):
-                # the middle of each short piece of the segment
-                f = (k + 0.5) / n
-                hit = self._nearest(ax + (bx - ax) * f, ay + (by - ay) * f, within)
+                # each short piece of the segment, looked up by its middle
+                f0, f1 = k / n, (k + 1) / n
+                hit = self._nearest(ax + (bx - ax) * (f0 + f1) / 2, ay + (by - ay) * (f0 + f1) / 2, within)
                 if hit is None:
                     continue
-                (rx0, ry0), (rx1, ry1) = self._xy[hit[2]], self._xy[hit[2] + 1]
+                i = hit[2]
+                (rx0, ry0), (rx1, ry1) = self._xy[i], self._xy[i + 1]
                 rlen = hypot(rx1 - rx0, ry1 - ry0)
-                if rlen and abs((bx - ax) * (rx1 - rx0) + (by - ay) * (ry1 - ry0)) / (seg * rlen) >= cos_max:
-                    shared += seg / n
-                    if first is None or hit[1] < first:
-                        first = hit[1]
-        return shared, total, first
+                if not rlen or abs((bx - ax) * (rx1 - rx0) + (by - ay) * (ry1 - ry0)) / (seg * rlen) < cos_max:
+                    continue
+                # where the piece's two ends fall along the route
+                ux, uy = (rx1 - rx0) / rlen, (ry1 - ry0) / rlen
+                ends = [
+                    self._along[i] + (ax + (bx - ax) * f - rx0) * ux + (ay + (by - ay) * f - ry0) * uy for f in (f0, f1)
+                ]
+                covered.append((min(ends), max(ends)))
+        if not covered:
+            return 0.0, total, None
+        covered.sort()
+        shared = 0.0
+        lo, hi = covered[0]
+        for a, b in covered[1:]:
+            if a > hi + _JOIN_GAP_M:
+                shared += hi - lo
+                lo, hi = a, b
+            else:
+                hi = max(hi, b)
+        shared += hi - lo
+        return shared, total, covered[0][0]
 
     def match(self, lines: Iterable[Sequence[LatLon]], within: float) -> float | None:
         """Where a located thing first touches the corridor, as distance

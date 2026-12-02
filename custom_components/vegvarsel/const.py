@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "vegvarsel"
 NAME = "Vegvarsel"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 USER_AGENT = f"vegvarsel-homeassistant/{VERSION} (+https://github.com/maxakassiouk/vegvarsel)"
 
 # Statens vegvesen DATEX II v3.1, situation publication (Basic auth, free access on request).

@@ -150,7 +150,7 @@ Nothing is fired for incidents that were already there when Home Assistant start
 
 - The integration checks the DATEX II situation feed every 2 minutes; you can change this under the integration's options. It also checks at the exact minute each window opens and at preview time. It only downloads the feed again when it has changed.
 - Each route's line is calculated once, when you set it up, using the public [OSRM](https://project-osrm.org) server (OpenStreetMap data). Your position is never sent anywhere after that.
-- Most messages come with the line of the road they're on. Such a message counts only where that line runs *along* your route: within 40 m of it, in the same direction, for at least 50 m (or half the message, if it's shorter). Roadworks on a parallel road 80 m away, a closed tunnel beside the road you drive, or a road you only cross don't count, however close they are.
+- Most messages come with the line of the road they're on. Such a message counts only where that line runs *along* your route: within 40 m of it, in the same direction, along at least 50 m of your route (or half the message's length, if it's shorter). Roadworks on a parallel road 80 m away, a closed tunnel beside the road you drive, a road you only cross, or a road that only ends at a junction you pass don't count, however close they are.
 - A message that is only a point (an accident, say), or only two end points, counts if it's within the route's corridor.
 - It also has to apply during the trip being watched. Recurring validity such as "every night 22:00–06:00, Monday to Thursday" is handled.
 
